@@ -344,6 +344,7 @@ function frame(now) {
   const real = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
   advance(real);
+  sfx.tick();
   draw();
 }
 

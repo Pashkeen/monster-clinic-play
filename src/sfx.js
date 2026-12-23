@@ -1,13 +1,30 @@
-// Короткие звуки, синтез на WebAudio. До первого нажатия молчит.
+// Короткие звуки и фоновая музыка, синтез на WebAudio. До первого нажатия молчит.
+import { BEAT, SCORE, STEP } from './music.js';
+
+const AHEAD = 0.4; // на сколько секунд вперёд дописывается музыка
+
+// Голоса музыки: тембр, громкость, сколько секунд звук звенит после своей длины;
+// shine — громкость призвука октавой выше (он и делает «шкатулку»).
+const VOICES = {
+  lead: { type: 'triangle', volume: 0.1, ring: 0.55, shine: 0.03 },
+  bass: { type: 'triangle', volume: 0.115, ring: 0.25, shine: 0 },
+  chord: { type: 'sine', volume: 0.04, ring: 0.12, shine: 0 },
+};
+
 export function createSfx() {
   let ac = null;
   let out = null;
   let muted = false; // кнопка в игре
   let blocked = false; // запрет портала, он сильнее кнопки
+  let tuneStep = 0; // какой шаг музыки писать следующим
+  let tuneAt = 0; // и на какое время звука
   const level = () => (muted || blocked ? 0 : 0.55);
 
   function note(type, from, to, at, length, volume) {
-    const t = ac.currentTime + at;
+    tone(type, from, to, ac.currentTime + at, length, volume);
+  }
+
+  function tone(type, from, to, t, length, volume) {
     const osc = ac.createOscillator();
     const gain = ac.createGain();
     osc.type = type;
@@ -91,6 +108,25 @@ export function createSfx() {
     /** iOS усыпляет звук и просит будить его по отпусканию пальца. */
     resume() {
       if (ac && ac.state === 'suspended') ac.resume().catch(() => {});
+    },
+    /**
+     * Фоновая музыка: вызывать каждый кадр, дописывает мелодию чуть вперёд. Кадров нет
+     * (вкладка спрятана) — музыка сама стихает; потом продолжает с того же места.
+     */
+    tick() {
+      if (muted || blocked || !ac || ac.state !== 'running') return;
+      const now = ac.currentTime;
+      if (tuneAt < now) tuneAt = now + 0.05; // начало или пауза: пропущенное не догоняем
+      while (tuneAt < now + AHEAD) {
+        for (const n of SCORE[tuneStep]) {
+          const v = VOICES[n.voice];
+          const length = n.beats * BEAT + v.ring;
+          tone(v.type, n.freq, n.freq, tuneAt, length, v.volume);
+          if (v.shine) tone('sine', n.freq * 2, n.freq * 2, tuneAt, length * 0.6, v.shine);
+        }
+        tuneAt += STEP;
+        tuneStep = (tuneStep + 1) % SCORE.length;
+      }
     },
     play(name, arg) {
       if (muted || blocked || !ac || ac.state !== 'running') return;
