@@ -4,6 +4,7 @@
 import { FLOOR_NIGHTS, ROOMS } from './balance.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const FINGER = 56; // место на скамье не уже и не ниже: иначе пальцем не попасть
 
 /** seats — сколько мест на скамье в этой ночи, hearts — сколько сердец в полосе. */
 export function computeLayout(width, height, { seats: seatCount = 5, hearts = 5 } = {}) {
@@ -19,8 +20,14 @@ export function computeLayout(width, height, { seats: seatCount = 5, hearts = 5 
   const n = seatCount;
 
   const doorW = portrait ? 0 : cw * 0.13;
-  const seatsX = portrait ? cx : cx + doorW + m;
-  const seatW = (cx + cw - seatsX) / n;
+  // У краёв экрана телефон сам ловит жест «назад»: потянешь оттуда монстра — закроется страница.
+  // Поэтому в портретной раскладке скамья отступает от краёв на 24–36 пикселей. Меньше — только
+  // на самом узком экране, где иначе места стали бы уже пальца.
+  const away = Math.min(clamp(w * 0.075, 24, 36), (w - n * FINGER) / 2);
+  const edge = portrait ? Math.max(cx, away) : cx;
+  const seatsX = portrait ? edge : cx + doorW + m;
+  const seatsEnd = portrait ? w - edge : cx + cw;
+  const seatW = (seatsEnd - seatsX) / n;
   const S = portrait
     ? Math.min(seatW * 1.06, avail * 0.13) // рост монстра на скамье
     : Math.min((avail * 0.48) / 2.12, seatW * 0.74);
@@ -30,7 +37,7 @@ export function computeLayout(width, height, { seats: seatCount = 5, hearts = 5 
   const seats = [];
   for (let i = 0; i < n; i++) {
     const x = seatsX + i * seatW;
-    const zoneH = Math.max(56, S * 1.36);
+    const zoneH = Math.max(FINGER, S * 1.36);
     seats.push({ x, y: footY + S * 0.3 - zoneH, w: seatW, h: zoneH, cx: x + seatW / 2, footY });
   }
 
